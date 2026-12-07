@@ -3143,7 +3143,7 @@ Teluk Wondama,74.30639,1044.46106,306885.389663,4130
             '2026-10-30': '2026-10-29', '2026-10-31': '2026-10-28'
         };
 
-        function probeImage(urls) {
+   function probeImage(urls) {
             return new Promise(resolve => {
                 let i = 0;
                 const next = () => {
@@ -3174,138 +3174,76 @@ Teluk Wondama,74.30639,1044.46106,306885.389663,4130
             }).join('');
         }
 
-        // ---- Raster KDE FRP (QGIS) ----
-        let kdeRasterOK = false;
-        function loadKdeRaster() {
-            // ---- Raster KDE FRP (QGIS) dengan Clip Batas Papua Barat ----
-        const ClippedKdeLayer = L.Layer.extend({
-            initialize: function (url, bounds, rings, options = {}) {
-                this._url = url;
-                this._bounds = L.latLngBounds(bounds);
-                this._rings = rings || [];
-                this._opacity = options.opacity ?? 0.7;
-                this._zIndex = options.zIndex ?? '';
-                this._loaded = false;
-
-                const img = new Image();
-                img.crossOrigin = 'anonymous';
-                img.onload = () => {
-                    const off = document.createElement('canvas');
-                    off.width = img.naturalWidth || img.width;
-                    off.height = img.naturalHeight || img.height;
-                    const octx = off.getContext('2d');
-                    octx.drawImage(img, 0, 0);
-                    try {
-                        const id = octx.getImageData(0, 0, off.width, off.height);
-                        const d = id.data;
-                        for (let i = 0; i < d.length; i += 4) {
-                            if (d[i] > 245 && d[i + 1] > 245 && d[i + 2] > 245) {
-                                d[i + 3] = 0;
-                            }
-                        }
-                        octx.putImageData(id, 0, 0);
-                    } catch (e) {}
-                    this._source = off;
-                    this._loaded = true;
-                    this._reset();
-                };
-                img.src = url;
-            },
-            onAdd: function (map) {
-                this._map = map;
-                this._canvas = L.DomUtil.create('canvas', 'leaflet-layer');
-                this._canvas.style.pointerEvents = 'none';
-                this._canvas.style.opacity = this._opacity;
-                if (this._zIndex !== '') this._canvas.style.zIndex = this._zIndex;
-                map.getPanes().overlayPane.appendChild(this._canvas);
-                map.on('moveend zoomend viewreset resize', this._reset, this);
-                this._reset();
-            },
-            onRemove: function (map) {
-                if (this._canvas) L.DomUtil.remove(this._canvas);
-                map.off('moveend zoomend viewreset resize', this._reset, this);
-            },
-            setOpacity: function (val) {
-                this._opacity = val;
-                if (this._canvas) this._canvas.style.opacity = val;
-                return this;
-            },
-            setZIndex: function (z) {
-                this._zIndex = z;
-                if (this._canvas) this._canvas.style.zIndex = z;
-                return this;
-            },
-            getBounds: function () {
-                return this._bounds;
-            },
-            _reset: function () {
-                if (!this._map || !this._loaded || !this._source || !this._canvas) return;
-                const topLeft = this._map.latLngToLayerPoint(this._bounds.getNorthWest());
-                const bottomRight = this._map.latLngToLayerPoint(this._bounds.getSouthEast());
-                const mapSize = this._map.getSize();
-                const padX = mapSize.x * 0.25, padY = mapSize.y * 0.25;
-                const viewTL = this._map.containerPointToLayerPoint([-padX, -padY]);
-                const viewBR = this._map.containerPointToLayerPoint([mapSize.x + padX, mapSize.y + padY]);
-
-                const canvasTL = L.point(Math.max(topLeft.x, viewTL.x), Math.max(topLeft.y, viewTL.y));
-                const canvasBR = L.point(Math.min(bottomRight.x, viewBR.x), Math.min(bottomRight.y, viewBR.y));
-                const w = Math.ceil(canvasBR.x - canvasTL.x);
-                const h = Math.ceil(canvasBR.y - canvasTL.y);
-
-                if (w <= 0 || h <= 0) {
-                    this._canvas.width = 0;
-                    this._canvas.height = 0;
-                    return;
-                }
-
-                L.DomUtil.setPosition(this._canvas, canvasTL);
-                this._canvas.width = w;
-                this._canvas.height = h;
-
-                const ctx = this._canvas.getContext('2d');
-                ctx.clearRect(0, 0, w, h);
-                ctx.save();
-
-                if (Array.isArray(this._rings) && this._rings.length > 0) {
-                    ctx.beginPath();
-                    this._rings.forEach(ring => {
-                        ring.forEach((pt, i) => {
-                            const p = this._map.latLngToLayerPoint([pt[1], pt[0]]).subtract(canvasTL);
-                            if (i === 0) ctx.moveTo(p.x, p.y);
-                            else ctx.lineTo(p.x, p.y);
-                        });
-                        ctx.closePath();
-                    });
-                    ctx.clip('evenodd');
-                }
-
-                ctx.drawImage(
-                    this._source,
-                    topLeft.x - canvasTL.x,
-                    topLeft.y - canvasTL.y,
-                    bottomRight.x - topLeft.x,
-                    bottomRight.y - topLeft.y
-                );
-                ctx.restore();
-            }
-        });
-
+        // ---- Raster KDE FRP (QGIS) dengan Pre-Clip Sekali Jalan ----
         let kdeRasterOK = false;
         function loadKdeRaster() {
             const base = DATA_ROOT + 'KDE_FRP/KDE_FRP_Hotspot_PapuaBarat';
             probeImage(['png', 'PNG', 'jpg', 'jpeg', 'webp'].map(e => base + '.' + e)).then(u => {
                 if (!u) { setDataStatus('kde', 'gagal', 'KDE_FRP_Hotspot_PapuaBarat.png/.jpg tidak ditemukan di webgis_data/KDE_FRP (KDE estimasi dipakai)'); return; }
                 setDataStatus('kde', 'ok', u);
-                const sl = document.getElementById('kde-opacity-slider');
-                qgisKdeOverlay = new ClippedKdeLayer(u, KDE_BOUNDS, PROV, {
-                    opacity: sl ? parseFloat(sl.value) || 0.7 : 0.7
-                });
-                kdeRasterOK = true;
-                if (frpOverlay && map.hasLayer(frpOverlay)) map.removeLayer(frpOverlay);
-                updateLayers();
+
+                const pasangOverlay = srcUrl => {
+                    const sl = document.getElementById('kde-opacity-slider');
+                    qgisKdeOverlay = L.imageOverlay(srcUrl, KDE_BOUNDS, {
+                        opacity: sl ? parseFloat(sl.value) || 0.7 : 0.7,
+                        interactive: false
+                    });
+                    kdeRasterOK = true;
+                    if (frpOverlay && map.hasLayer(frpOverlay)) map.removeLayer(frpOverlay);
+                    updateLayers();
+                };
+
+                const img = new Image();
+                img.crossOrigin = 'anonymous';
+                img.onload = () => {
+                    const maxDim = 1400;
+                    const rawW = img.naturalWidth || img.width || 1000;
+                    const rawH = img.naturalHeight || img.height || 1000;
+                    const scale = Math.min(1, maxDim / Math.max(rawW, rawH));
+                    const w = Math.max(1, Math.round(rawW * scale));
+                    const h = Math.max(1, Math.round(rawH * scale));
+
+                    const off = document.createElement('canvas');
+                    off.width = w;
+                    off.height = h;
+                    const ctx = off.getContext('2d');
+
+                    if (typeof PROV !== 'undefined' && Array.isArray(PROV) && PROV.length > 0) {
+                        const b = L.latLngBounds(KDE_BOUNDS);
+                        const west = b.getWest(), east = b.getEast();
+                        const mercY = lat => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+                        const yN = mercY(b.getNorth()), yS = mercY(b.getSouth());
+
+                        ctx.beginPath();
+                        PROV.forEach(ring => {
+                            ring.forEach((pt, i) => {
+                                const x = ((pt[0] - west) / (east - west)) * w;
+                                const y = ((yN - mercY(pt[1])) / (yN - yS)) * h;
+                                if (i === 0) ctx.moveTo(x, y);
+                                else ctx.lineTo(x, y);
+                            });
+                            ctx.closePath();
+                        });
+                        ctx.clip('evenodd');
+                    }
+
+                    ctx.drawImage(img, 0, 0, w, h);
+
+                    try {
+                        const id = ctx.getImageData(0, 0, w, h);
+                        const d = id.data;
+                        for (let i = 0; i < d.length; i += 4) {
+                            if (d[i] > 245 && d[i + 1] > 245 && d[i + 2] > 245) d[i + 3] = 0;
+                        }
+                        ctx.putImageData(id, 0, 0);
+                    } catch (e) {}
+
+                    pasangOverlay(off.toDataURL('image/png'));
+                };
+                img.onerror = () => pasangOverlay(u);
+                img.src = u;
             });
         }
-
         // ---- Trajektori HYSPLIT (webgis_data/trajektori) ----
         let trajIndex = null;                 // { 'YYYY-MM-DD': [berkas, ...] }; null = indeks tidak ada
         const jsonCache = {};
