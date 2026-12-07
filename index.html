@@ -170,12 +170,15 @@
         input[type=range] {
             accent-color: #C2410C;
         }
-
+        
         .leaflet-popup-content-wrapper, .leaflet-popup-tip {
             background: #141417 !important;
             color: #f3f4f6 !important;
             border: 1px solid rgba(255,255,255,0.15);
             border-radius: 10px !important;
+        }
+        .dark-osm-tiles {
+            filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
         }
     </style>
 </head>
@@ -2563,11 +2566,9 @@ Teluk Wondama,74.30639,1044.46106,306885.389663,4130
                     maxZoom: 18,
                     crossOrigin: true
                 }),
-                dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-                    attribution: '&copy; OpenStreetMap &copy; CARTO & GD4103 ITB',
-                    subdomains: 'abcd',
-                    maxZoom: 18,
-                    crossOrigin: true
+                dark: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; OpenStreetMap contributors',
+                    className: 'dark-osm-tiles'
                 })
             };
 
