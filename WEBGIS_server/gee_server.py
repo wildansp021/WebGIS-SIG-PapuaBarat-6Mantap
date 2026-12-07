@@ -111,7 +111,12 @@ if WEBGIS_DIR:
 # ------------------------- Earth Engine -------------------------
 def inisialisasi():
     if SA_EMAIL and SA_KEY:
-        ee.Initialize(ee.ServiceAccountCredentials(SA_EMAIL, SA_KEY), project=PROJECT)
+        key_path = SA_KEY
+        if SA_KEY.strip().startswith('{'):
+            key_path = '/tmp/gee-key.json'
+            with open(key_path, 'w') as f:
+                f.write(SA_KEY)
+        ee.Initialize(ee.ServiceAccountCredentials(SA_EMAIL, key_path), project=PROJECT)
     else:
         ee.Initialize(project=PROJECT)
 
